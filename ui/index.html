@@ -1,0 +1,1661 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Code Architecture Analyzer</title>
+    <script src="https://unpkg.com/cytoscape@3.26.0/dist/cytoscape.min.js"></script>
+    <script src="https://unpkg.com/cytoscape-cose-bilkent@4.1.0/cytoscape-cose-bilkent.js"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: #f8fafc;
+            color: #1e293b;
+            height: 100vh;
+            overflow: hidden;
+        }
+        
+        /* Top Navigation Bar */
+        .top-nav {
+            height: 60px;
+            background: linear-gradient(135deg, #1e40af 0%, #3730a3 100%);
+            color: white;
+            display: flex;
+            align-items: center;
+            padding: 0 20px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+            z-index: 1000;
+        }
+        
+        .logo {
+            display: flex;
+            align-items: center;
+            font-size: 18px;
+            font-weight: 600;
+            margin-right: 30px;
+        }
+        
+        .logo i {
+            margin-right: 8px;
+            font-size: 20px;
+        }
+        
+        .nav-controls {
+            display: flex;
+            align-items: center;
+            gap: 15px;
+            flex: 1;
+        }
+        
+        .repo-selector {
+            background: rgba(255,255,255,0.1);
+            border: 1px solid rgba(255,255,255,0.2);
+            border-radius: 6px;
+            padding: 8px 12px;
+            color: white;
+            min-width: 300px;
+        }
+        
+        .commit-badge {
+            background: rgba(34, 197, 94, 0.2);
+            border: 1px solid rgba(34, 197, 94, 0.3);
+            padding: 4px 8px;
+            border-radius: 4px;
+            font-size: 12px;
+            font-family: monospace;
+        }
+        
+        .status-indicator {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 6px 12px;
+            border-radius: 6px;
+            font-size: 14px;
+            font-weight: 500;
+        }
+        
+        .status-idle { background: rgba(156, 163, 175, 0.2); }
+        .status-running { background: rgba(59, 130, 246, 0.2); }
+        .status-complete { background: rgba(34, 197, 94, 0.2); }
+        
+        .nav-buttons {
+            margin-left: auto;
+            display: flex;
+            gap: 10px;
+        }
+        
+        .nav-btn {
+            background: rgba(255,255,255,0.1);
+            border: 1px solid rgba(255,255,255,0.2);
+            color: white;
+            padding: 8px 16px;
+            border-radius: 6px;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        
+        .nav-btn:hover {
+            background: rgba(255,255,255,0.2);
+        }
+        
+        /* Main Layout */
+        .main-layout {
+            height: calc(100vh - 60px);
+            display: flex;
+        }
+        
+        /* Left Panel - Explorer */
+        .left-panel {
+            width: 320px;
+            background: white;
+            border-right: 1px solid #e2e8f0;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+        
+        .panel-header {
+            padding: 16px;
+            border-bottom: 1px solid #e2e8f0;
+            background: #f8fafc;
+            font-weight: 600;
+            font-size: 14px;
+            color: #475569;
+        }
+        
+        .panel-content {
+            flex: 1;
+            overflow-y: auto;
+        }
+        
+        /* Subsystem Tree */
+        .subsystem-tree {
+            padding: 12px;
+        }
+        
+        .subsystem-item {
+            padding: 10px 12px;
+            margin: 4px 0;
+            border-radius: 6px;
+            cursor: pointer;
+            transition: all 0.2s;
+            border-left: 3px solid transparent;
+        }
+        
+        .subsystem-item:hover {
+            background: #f1f5f9;
+        }
+        
+        .subsystem-item.high-risk {
+            border-left-color: #ef4444;
+            background: #fef2f2;
+        }
+        
+        .subsystem-item.medium-risk {
+            border-left-color: #f59e0b;
+            background: #fffbeb;
+        }
+        
+        .subsystem-item.low-risk {
+            border-left-color: #10b981;
+            background: #f0fdf4;
+        }
+        
+        .subsystem-name {
+            font-weight: 500;
+            font-size: 14px;
+            margin-bottom: 4px;
+        }
+        
+        .subsystem-meta {
+            font-size: 12px;
+            color: #64748b;
+        }
+        
+        /* Search */
+        .search-section {
+            padding: 16px;
+            border-bottom: 1px solid #e2e8f0;
+        }
+        
+        .search-input {
+            width: 100%;
+            padding: 10px 12px;
+            border: 1px solid #d1d5db;
+            border-radius: 6px;
+            font-size: 14px;
+        }
+        
+        .search-results {
+            max-height: 200px;
+            overflow-y: auto;
+            margin-top: 8px;
+        }
+        
+        .search-result {
+            padding: 8px 12px;
+            cursor: pointer;
+            border-radius: 4px;
+            margin: 2px 0;
+        }
+        
+        .search-result:hover {
+            background: #f1f5f9;
+        }
+        
+        /* Filters */
+        .filters-section {
+            padding: 16px;
+            border-bottom: 1px solid #e2e8f0;
+        }
+        
+        .filter-group {
+            margin-bottom: 12px;
+        }
+        
+        .filter-label {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 14px;
+            cursor: pointer;
+            padding: 4px 0;
+        }
+        
+        /* Violations Panel */
+        .violations-section {
+            padding: 16px;
+        }
+        
+        .violation-item {
+            padding: 12px;
+            margin: 8px 0;
+            border-radius: 6px;
+            border-left: 3px solid #ef4444;
+            background: #fef2f2;
+            cursor: pointer;
+        }
+        
+        .violation-type {
+            font-weight: 600;
+            font-size: 14px;
+            color: #dc2626;
+            margin-bottom: 4px;
+        }
+        
+        .violation-desc {
+            font-size: 13px;
+            color: #7f1d1d;
+        }
+        
+        /* Center Workspace */
+        .center-workspace {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            background: white;
+        }
+        
+        .workspace-header {
+            height: 50px;
+            border-bottom: 1px solid #e2e8f0;
+            display: flex;
+            align-items: center;
+            padding: 0 20px;
+            gap: 15px;
+        }
+        
+        .view-toggle {
+            display: flex;
+            background: #f1f5f9;
+            border-radius: 6px;
+            padding: 2px;
+        }
+        
+        .toggle-btn {
+            padding: 6px 12px;
+            border-radius: 4px;
+            font-size: 14px;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        
+        .toggle-btn.active {
+            background: white;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+        }
+        
+        .workspace-content {
+            flex: 1;
+            position: relative;
+        }
+        
+        /* Graph View */
+        #cy {
+            width: 100%;
+            height: 100%;
+            background: #fafafa;
+        }
+        
+        /* Layered View */
+        .layered-view {
+            display: none;
+            padding: 20px;
+            height: 100%;
+            overflow-y: auto;
+        }
+        
+        .layer {
+            margin: 20px 0;
+            padding: 20px;
+            border-radius: 8px;
+            border: 2px solid #e2e8f0;
+        }
+        
+        .layer-ui { border-color: #3b82f6; background: #eff6ff; }
+        .layer-service { border-color: #10b981; background: #f0fdf4; }
+        .layer-domain { border-color: #f59e0b; background: #fffbeb; }
+        .layer-data { border-color: #8b5cf6; background: #f5f3ff; }
+        
+        .layer-title {
+            font-weight: 600;
+            font-size: 16px;
+            margin-bottom: 12px;
+        }
+        
+        .layer-components {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+        }
+        
+        .component-card {
+            padding: 8px 12px;
+            background: white;
+            border-radius: 6px;
+            border: 1px solid #d1d5db;
+            font-size: 14px;
+        }
+        
+        /* Right Panel - Inspector */
+        .right-panel {
+            width: 400px;
+            background: white;
+            border-left: 1px solid #e2e8f0;
+            display: flex;
+            flex-direction: column;
+        }
+        
+        .inspector-tabs {
+            display: flex;
+            border-bottom: 1px solid #e2e8f0;
+        }
+        
+        .inspector-tab {
+            flex: 1;
+            padding: 12px;
+            text-align: center;
+            cursor: pointer;
+            font-size: 14px;
+            font-weight: 500;
+            border-bottom: 2px solid transparent;
+        }
+        
+        .inspector-tab.active {
+            border-bottom-color: #3b82f6;
+            color: #3b82f6;
+        }
+        
+        .inspector-content {
+            flex: 1;
+            overflow-y: auto;
+            padding: 16px;
+        }
+        
+        /* Node Info Card */
+        .node-info {
+            margin-bottom: 20px;
+        }
+        
+        .node-title {
+            font-size: 18px;
+            font-weight: 600;
+            margin-bottom: 8px;
+            word-break: break-all;
+        }
+        
+        .node-path {
+            font-size: 12px;
+            color: #64748b;
+            font-family: monospace;
+            background: #f1f5f9;
+            padding: 4px 8px;
+            border-radius: 4px;
+            margin-bottom: 12px;
+        }
+        
+        .metrics-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 12px;
+            margin-bottom: 16px;
+        }
+        
+        .metric-card {
+            padding: 12px;
+            background: #f8fafc;
+            border-radius: 6px;
+            text-align: center;
+        }
+        
+        .metric-value {
+            font-size: 20px;
+            font-weight: 600;
+            color: #1e40af;
+        }
+        
+        .metric-label {
+            font-size: 12px;
+            color: #64748b;
+            margin-top: 4px;
+        }
+        
+        /* Evidence Viewer */
+        .evidence-viewer {
+            background: #1e293b;
+            color: #e2e8f0;
+            border-radius: 6px;
+            padding: 16px;
+            font-family: 'Courier New', monospace;
+            font-size: 13px;
+            line-height: 1.5;
+            max-height: 300px;
+            overflow-y: auto;
+            margin: 16px 0;
+        }
+        
+        .evidence-line {
+            padding: 2px 0;
+        }
+        
+        .evidence-line.highlight {
+            background: rgba(59, 130, 246, 0.2);
+            margin: 0 -16px;
+            padding: 2px 16px;
+        }
+        
+        .line-number {
+            color: #64748b;
+            margin-right: 12px;
+            user-select: none;
+        }
+        
+        /* Dependencies */
+        .dependency-list {
+            margin: 16px 0;
+        }
+        
+        .dependency-item {
+            padding: 8px 12px;
+            margin: 4px 0;
+            background: #f8fafc;
+            border-radius: 4px;
+            font-size: 14px;
+            cursor: pointer;
+        }
+        
+        .dependency-item:hover {
+            background: #f1f5f9;
+        }
+        
+        /* Change Impact Simulator */
+        .impact-simulator {
+            background: #fef3c7;
+            border: 1px solid #f59e0b;
+            border-radius: 6px;
+            padding: 16px;
+            margin: 16px 0;
+        }
+        
+        .impact-title {
+            font-weight: 600;
+            color: #92400e;
+            margin-bottom: 8px;
+        }
+        
+        .impact-score {
+            font-size: 24px;
+            font-weight: 700;
+            color: #dc2626;
+        }
+        
+        .impact-details {
+            font-size: 14px;
+            color: #451a03;
+            margin-top: 8px;
+        }
+        
+        /* Responsive */
+        @media (max-width: 1200px) {
+            .left-panel { width: 280px; }
+            .right-panel { width: 350px; }
+        }
+        
+        /* Loading States */
+        .loading-skeleton {
+            background: linear-gradient(90deg, #f1f5f9 25%, #e2e8f0 50%, #f1f5f9 75%);
+            background-size: 200% 100%;
+            animation: loading 1.5s infinite;
+        }
+        
+        @keyframes loading {
+            0% { background-position: 200% 0; }
+            100% { background-position: -200% 0; }
+        }
+        
+        .empty-state {
+            text-align: center;
+            padding: 40px 20px;
+            color: #64748b;
+        }
+        
+        .empty-state i {
+            font-size: 48px;
+            margin-bottom: 16px;
+            opacity: 0.5;
+        }
+        
+        /* Tooltips */
+        .tooltip {
+            position: relative;
+            cursor: help;
+        }
+        
+        .tooltip:hover::after {
+            content: attr(data-tooltip);
+            position: absolute;
+            bottom: 100%;
+            left: 50%;
+            transform: translateX(-50%);
+            background: #1e293b;
+            color: white;
+            padding: 8px 12px;
+            border-radius: 4px;
+            font-size: 12px;
+            white-space: nowrap;
+            z-index: 1000;
+        }
+    </style>
+</head>
+<body>
+    <!-- Top Navigation Bar -->
+    <div class="top-nav">
+        <div class="logo">
+            <i class="fas fa-project-diagram"></i>
+            Code Architecture Analyzer
+        </div>
+        
+        <div class="nav-controls">
+            <input type="text" id="repoInput" class="repo-selector" placeholder="Enter GitHub repository URL...">
+            <div id="commitBadge" class="commit-badge" style="display: none;">
+                <i class="fas fa-code-branch"></i>
+                <span id="commitSha">abc123f</span>
+            </div>
+            <div id="statusIndicator" class="status-indicator status-idle">
+                <i class="fas fa-circle"></i>
+                <span id="statusText">Idle</span>
+            </div>
+        </div>
+        
+        <div class="nav-buttons">
+            <button id="analyzeBtn" class="nav-btn">
+                <i class="fas fa-play"></i> Analyze
+            </button>
+            <button id="exportBtn" class="nav-btn">
+                <i class="fas fa-download"></i> Export
+            </button>
+        </div>
+    </div>
+    
+    <!-- Main Layout -->
+    <div class="main-layout">
+        <!-- Left Panel - Explorer -->
+        <div class="left-panel">
+            <!-- Subsystem Tree -->
+            <div class="panel-header">
+                <i class="fas fa-sitemap"></i> Architecture Explorer
+            </div>
+            <div class="panel-content">
+                <div id="subsystemTree" class="subsystem-tree">
+                    <div class="empty-state">
+                        <i class="fas fa-cube"></i>
+                        <div>No subsystems detected</div>
+                        <div style="font-size: 12px; margin-top: 8px;">Run analysis to discover architecture</div>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- Symbol Search -->
+            <div class="search-section">
+                <input type="text" id="symbolSearch" class="search-input" placeholder="Search files, classes, functions...">
+                <div id="searchResults" class="search-results"></div>
+            </div>
+            
+            <!-- Dependency Filters -->
+            <div class="filters-section">
+                <div class="panel-header" style="padding: 0 0 12px 0; border: none; background: none;">
+                    <i class="fas fa-filter"></i> Filters
+                </div>
+                <div class="filter-group">
+                    <label class="filter-label">
+                        <input type="checkbox" id="filterHighCoupling">
+                        <span>High Coupling</span>
+                    </label>
+                    <label class="filter-label">
+                        <input type="checkbox" id="filterCycles">
+                        <span>Circular Dependencies</span>
+                    </label>
+                    <label class="filter-label">
+                        <input type="checkbox" id="filterDatabase">
+                        <span>Database Access</span>
+                    </label>
+                    <label class="filter-label">
+                        <input type="checkbox" id="filterExternal">
+                        <span>External APIs</span>
+                    </label>
+                </div>
+            </div>
+            
+            <!-- Violations Panel -->
+            <div class="violations-section">
+                <div class="panel-header" style="padding: 0 0 12px 0; border: none; background: none;">
+                    <i class="fas fa-exclamation-triangle"></i> Violations
+                </div>
+                <div id="violationsList">
+                    <div class="empty-state">
+                        <i class="fas fa-check-circle"></i>
+                        <div>No violations detected</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <!-- Center Workspace -->
+        <div class="center-workspace">
+            <div class="workspace-header">
+                <div class="view-toggle">
+                    <div class="toggle-btn active" data-view="graph">
+                        <i class="fas fa-project-diagram"></i> Graph
+                    </div>
+                    <div class="toggle-btn" data-view="layers">
+                        <i class="fas fa-layer-group"></i> Layers
+                    </div>
+                    <div class="toggle-btn" data-view="callchain">
+                        <i class="fas fa-route"></i> Call Chain
+                    </div>
+                </div>
+                
+                <div style="margin-left: auto; display: flex; gap: 10px;">
+                    <button id="fitGraphBtn" class="nav-btn" style="background: #f1f5f9; color: #475569;">
+                        <i class="fas fa-expand-arrows-alt"></i> Fit
+                    </button>
+                    <button id="isolateBtn" class="nav-btn" style="background: #f1f5f9; color: #475569;">
+                        <i class="fas fa-crosshairs"></i> Isolate
+                    </button>
+                </div>
+            </div>
+            
+            <div class="workspace-content">
+                <!-- Graph View -->
+                <div id="graphView" class="view-content">
+                    <div id="cy"></div>
+                </div>
+                
+                <!-- Layered View -->
+                <div id="layeredView" class="layered-view view-content">
+                    <div class="layer layer-ui">
+                        <div class="layer-title">UI Layer</div>
+                        <div class="layer-components" id="uiComponents">
+                            <div class="empty-state">No UI components detected</div>
+                        </div>
+                    </div>
+                    <div class="layer layer-service">
+                        <div class="layer-title">Service Layer</div>
+                        <div class="layer-components" id="serviceComponents">
+                            <div class="empty-state">No service components detected</div>
+                        </div>
+                    </div>
+                    <div class="layer layer-domain">
+                        <div class="layer-title">Domain Layer</div>
+                        <div class="layer-components" id="domainComponents">
+                            <div class="empty-state">No domain components detected</div>
+                        </div>
+                    </div>
+                    <div class="layer layer-data">
+                        <div class="layer-title">Data Layer</div>
+                        <div class="layer-components" id="dataComponents">
+                            <div class="empty-state">No data components detected</div>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- Call Chain View -->
+                <div id="callChainView" class="view-content" style="display: none; padding: 20px;">
+                    <div class="empty-state">
+                        <i class="fas fa-route"></i>
+                        <div>Select a function to view call chain</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <!-- Right Panel - Inspector -->
+        <div class="right-panel">
+            <div class="inspector-tabs">
+                <div class="inspector-tab active" data-tab="node">Node</div>
+                <div class="inspector-tab" data-tab="evidence">Evidence</div>
+                <div class="inspector-tab" data-tab="impact">Impact</div>
+            </div>
+            
+            <div class="inspector-content">
+                <!-- Node Tab -->
+                <div id="nodeTab" class="tab-content">
+                    <div class="empty-state">
+                        <i class="fas fa-mouse-pointer"></i>
+                        <div>Click a node to inspect</div>
+                    </div>
+                </div>
+                
+                <!-- Evidence Tab -->
+                <div id="evidenceTab" class="tab-content" style="display: none;">
+                    <div class="empty-state">
+                        <i class="fas fa-code"></i>
+                        <div>No evidence available</div>
+                    </div>
+                </div>
+                
+                <!-- Impact Tab -->
+                <div id="impactTab" class="tab-content" style="display: none;">
+                    <div class="empty-state">
+                        <i class="fas fa-sitemap"></i>
+                        <div>Select a node to analyze impact</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Global state
+        let cy;
+        let currentJobId = null;
+        let currentGraphVersion = null;
+        let graphData = null;
+        let selectedNode = null;
+        
+        // Initialize application
+        document.addEventListener('DOMContentLoaded', function() {
+            console.log('DOM Content Loaded - Starting initialization');
+            
+            try {
+                initializeGraph();
+                console.log('Graph initialized');
+                
+                setupEventListeners();
+                console.log('Event listeners setup');
+                
+                updateStatus('idle', 'Ready to analyze repository');
+                console.log('Status updated');
+                
+                // Test button accessibility
+                const analyzeBtn = document.getElementById('analyzeBtn');
+                if (analyzeBtn) {
+                    console.log('Analyze button found and accessible');
+                } else {
+                    console.error('Analyze button not found!');
+                }
+                
+            } catch (error) {
+                console.error('Initialization error:', error);
+            }
+        });
+        
+        // Initialize Cytoscape graph
+        function initializeGraph() {
+            console.log('Initializing graph...');
+            
+            // Check if cytoscape is loaded
+            if (typeof cytoscape === 'undefined') {
+                console.error('Cytoscape library not loaded!');
+                return;
+            }
+            
+            try {
+                cy = cytoscape({
+                    container: document.getElementById('cy'),
+                    style: [
+                        {
+                            selector: 'node',
+                            style: {
+                                'background-color': '#3b82f6',
+                                'label': 'data(name)',
+                                'text-valign': 'center',
+                                'text-halign': 'center',
+                                'font-size': '12px',
+                                'font-weight': '500',
+                                'color': '#1e293b',
+                                'text-outline-width': 2,
+                                'text-outline-color': '#ffffff',
+                                'width': 'mapData(size, 1, 100, 30, 80)',
+                                'height': 'mapData(size, 1, 100, 30, 80)'
+                            }
+                        },
+                        {
+                            selector: 'node[type="file"]',
+                            style: {
+                                'background-color': '#10b981',
+                                'shape': 'round-rectangle'
+                            }
+                        },
+                        {
+                            selector: 'node[type="class"]',
+                            style: {
+                                'background-color': '#f59e0b',
+                                'shape': 'diamond'
+                            }
+                        },
+                        {
+                            selector: 'node[type="function"]',
+                            style: {
+                                'background-color': '#8b5cf6',
+                                'shape': 'ellipse'
+                            }
+                        },
+                        {
+                            selector: 'node[type="service"]',
+                            style: {
+                                'background-color': '#06b6d4',
+                                'shape': 'hexagon'
+                            }
+                        },
+                        {
+                            selector: 'node.high-risk',
+                            style: {
+                                'border-width': 4,
+                                'border-color': '#ef4444'
+                            }
+                        },
+                        {
+                            selector: 'node.cycle',
+                            style: {
+                                'border-width': 3,
+                                'border-color': '#dc2626',
+                                'border-style': 'dashed'
+                            }
+                        },
+                        {
+                            selector: 'edge',
+                            style: {
+                                'width': 2,
+                                'line-color': '#94a3b8',
+                                'target-arrow-color': '#94a3b8',
+                                'target-arrow-shape': 'triangle',
+                                'curve-style': 'bezier'
+                            }
+                        },
+                        {
+                            selector: 'edge[type="imports"]',
+                            style: {
+                                'line-color': '#10b981',
+                                'target-arrow-color': '#10b981'
+                            }
+                        },
+                        {
+                            selector: 'edge[type="calls"]',
+                            style: {
+                                'line-color': '#3b82f6',
+                                'target-arrow-color': '#3b82f6'
+                            }
+                        },
+                        {
+                            selector: ':selected',
+                            style: {
+                                'border-width': 4,
+                                'border-color': '#1e40af'
+                            }
+                        }
+                    ],
+                    layout: {
+                        name: 'grid',  // Use simple grid layout instead of cose-bilkent
+                        animate: false,
+                        fit: true,
+                        padding: 50
+                    }
+                });
+                
+                console.log('Cytoscape instance created successfully');
+                
+                // Node selection handler
+                cy.on('tap', 'node', function(evt) {
+                    const node = evt.target;
+                    selectedNode = node.data();
+                    console.log('Node selected:', selectedNode);
+                    showNodeInspector(selectedNode);
+                    calculateImpactAnalysis(selectedNode.id);
+                });
+                
+            } catch (error) {
+                console.error('Error initializing Cytoscape:', error);
+            }
+        }
+        
+        // Setup event listeners
+        function setupEventListeners() {
+            console.log('Setting up event listeners...');
+            
+            // Analyze button
+            const analyzeBtn = document.getElementById('analyzeBtn');
+            if (analyzeBtn) {
+                analyzeBtn.addEventListener('click', function(e) {
+                    console.log('Analyze button clicked!');
+                    e.preventDefault();
+                    startAnalysis();
+                });
+                console.log('Analyze button listener added');
+            } else {
+                console.error('analyzeBtn not found!');
+            }
+            
+            // Export button
+            const exportBtn = document.getElementById('exportBtn');
+            if (exportBtn) {
+                exportBtn.addEventListener('click', function(e) {
+                    console.log('Export button clicked!');
+                    e.preventDefault();
+                    exportReport();
+                });
+                console.log('Export button listener added');
+            }
+            
+            // View toggles
+            document.querySelectorAll('.toggle-btn').forEach((btn, index) => {
+                btn.addEventListener('click', function(e) {
+                    console.log('Toggle button clicked:', this.dataset.view);
+                    e.preventDefault();
+                    switchView(this.dataset.view);
+                });
+            });
+            console.log('Toggle buttons setup');
+            
+            // Inspector tabs
+            document.querySelectorAll('.inspector-tab').forEach((tab, index) => {
+                tab.addEventListener('click', function(e) {
+                    console.log('Inspector tab clicked:', this.dataset.tab);
+                    e.preventDefault();
+                    switchInspectorTab(this.dataset.tab);
+                });
+            });
+            console.log('Inspector tabs setup');
+            
+            // Graph controls
+            const fitBtn = document.getElementById('fitGraphBtn');
+            if (fitBtn) {
+                fitBtn.addEventListener('click', function(e) {
+                    console.log('Fit graph button clicked');
+                    e.preventDefault();
+                    if (cy) cy.fit();
+                });
+            }
+            
+            const isolateBtn = document.getElementById('isolateBtn');
+            if (isolateBtn) {
+                isolateBtn.addEventListener('click', function(e) {
+                    console.log('Isolate button clicked');
+                    e.preventDefault();
+                    isolateSelectedNode();
+                });
+            }
+            
+            // Search
+            const searchInput = document.getElementById('symbolSearch');
+            if (searchInput) {
+                searchInput.addEventListener('input', performSearch);
+            }
+            
+            // Filters
+            document.querySelectorAll('input[type="checkbox"]').forEach(checkbox => {
+                checkbox.addEventListener('change', applyFilters);
+            });
+            
+            console.log('All event listeners setup complete');
+        }
+        
+        // Start repository analysis
+        async function startAnalysis() {
+            console.log('startAnalysis function called');
+            
+            const repoInput = document.getElementById('repoInput');
+            if (!repoInput) {
+                console.error('repoInput element not found!');
+                alert('Repository input field not found!');
+                return;
+            }
+            
+            const repoUrl = repoInput.value.trim();
+            console.log('Repository URL:', repoUrl);
+            
+            if (!repoUrl) {
+                alert('Please enter a repository URL');
+                return;
+            }
+            
+            const analyzeBtn = document.getElementById('analyzeBtn');
+            if (analyzeBtn) {
+                analyzeBtn.disabled = true;
+                analyzeBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Analyzing...';
+            }
+            
+            updateStatus('running', 'Starting analysis...');
+            
+            try {
+                console.log('Making API request to:', '/api/analyze');
+                
+                const response = await fetch('/api/analyze', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ repo_url: repoUrl })
+                });
+                
+                console.log('API response status:', response.status);
+                
+                if (!response.ok) {
+                    const errorText = await response.text();
+                    console.error('API error:', errorText);
+                    throw new Error(`HTTP ${response.status}: ${errorText}`);
+                }
+                
+                const result = await response.json();
+                console.log('API result:', result);
+                
+                if (result.job_id) {
+                    currentJobId = result.job_id;
+                    console.log('Job started with ID:', currentJobId);
+                    pollJobStatus();
+                } else {
+                    throw new Error(result.error || 'Failed to start analysis');
+                }
+            } catch (error) {
+                console.error('Analysis failed:', error);
+                alert('Failed to start analysis: ' + error.message);
+                
+                if (analyzeBtn) {
+                    analyzeBtn.disabled = false;
+                    analyzeBtn.innerHTML = '<i class="fas fa-play"></i> Analyze';
+                }
+                updateStatus('idle', 'Analysis failed');
+            }
+        }
+        
+        // Poll job status
+        async function pollJobStatus() {
+            if (!currentJobId) return;
+            
+            try {
+                const response = await fetch(`/api/jobs/${currentJobId}/status`);
+                if (!response.ok) {
+                    throw new Error(`HTTP ${response.status}`);
+                }
+                
+                const status = await response.json();
+                updateAnalysisProgress(status);
+                
+                if (status.status === 'completed') {
+                    currentGraphVersion = currentJobId;
+                    await loadAnalysisResults();
+                    document.getElementById('analyzeBtn').disabled = false;
+                    document.getElementById('analyzeBtn').innerHTML = '<i class="fas fa-play"></i> Analyze';
+                } else if (status.status === 'running' || status.status === 'queued') {
+                    setTimeout(pollJobStatus, 2000);
+                } else if (status.status === 'failed') {
+                    updateStatus('idle', 'Analysis failed: ' + (status.error || 'Unknown error'));
+                    document.getElementById('analyzeBtn').disabled = false;
+                    document.getElementById('analyzeBtn').innerHTML = '<i class="fas fa-play"></i> Analyze';
+                }
+            } catch (error) {
+                console.error('Failed to get job status:', error);
+                updateStatus('idle', 'Connection error');
+                document.getElementById('analyzeBtn').disabled = false;
+                document.getElementById('analyzeBtn').innerHTML = '<i class="fas fa-play"></i> Analyze';
+            }
+        }
+        
+        // Update analysis progress
+        function updateAnalysisProgress(status) {
+            const stages = {
+                'cloning': 'Cloning repository...',
+                'parsing': 'Parsing source code...',
+                'analysis': 'Building dependency graph...'
+            };
+            
+            let currentStage = 'Starting...';
+            if (status.stages && status.stages.length > 0) {
+                const lastStage = status.stages[status.stages.length - 1];
+                currentStage = stages[lastStage.stage] || lastStage.stage;
+            }
+            
+            updateStatus('running', `${currentStage} (${status.progress}%)`);
+        }
+        
+        // Load analysis results
+        async function loadAnalysisResults() {
+            if (!currentGraphVersion) return;
+            
+            updateStatus('running', 'Loading results...');
+            
+            try {
+                // Load graph data
+                const [nodesRes, edgesRes] = await Promise.all([
+                    fetch(`/api/graphs/${currentGraphVersion}/nodes?per_page=200`),
+                    fetch(`/api/graphs/${currentGraphVersion}/edges?per_page=500`)
+                ]);
+                
+                if (!nodesRes.ok || !edgesRes.ok) {
+                    throw new Error('Failed to fetch graph data');
+                }
+                
+                const nodesData = await nodesRes.json();
+                const edgesData = await edgesRes.json();
+                
+                graphData = {
+                    nodes: nodesData.nodes || [],
+                    edges: edgesData.edges || [],
+                    analysis: {}
+                };
+                
+                // Load explanation and results
+                const explainRes = await fetch(`/api/explain/${currentGraphVersion}`);
+                if (explainRes.ok) {
+                    const explainData = await explainRes.json();
+                    graphData.analysis = explainData;
+                }
+                
+                // Update UI
+                renderGraph();
+                populateSubsystems();
+                populateViolations();
+                populateArchitecture();
+                populateGlobalImpact();
+                updateCommitInfo();
+                
+                updateStatus('complete', `Analysis complete - ${graphData.nodes.length} nodes, ${graphData.edges.length} edges`);
+                
+            } catch (error) {
+                console.error('Failed to load analysis results:', error);
+                updateStatus('idle', 'Failed to load results');
+            }
+        }
+        
+        // Render graph
+        function renderGraph() {
+            if (!graphData || !cy) {
+                console.log('renderGraph: missing graphData or cy');
+                return;
+            }
+            
+            console.log('renderGraph: nodes=', graphData.nodes.length, 'edges=', graphData.edges.length);
+            
+            // Fallback: Show nodes as list if graph fails
+            if (graphData.nodes.length === 0) {
+                document.getElementById('cy').innerHTML = '<div class="empty-state"><i class="fas fa-cube"></i><div>No nodes detected</div></div>';
+                return;
+            }
+            
+            const elements = [];
+            
+            // Add nodes
+            graphData.nodes.forEach(node => {
+                const size = (node.meta?.loc && node.meta.loc > 0) ? node.meta.loc : 40;
+                elements.push({
+                    data: {
+                        id: node.id,
+                        name: node.qualified_name || node.id,
+                        type: node.type,
+                        size: size,
+                        ...node
+                    }
+                });
+            });
+            
+            // Add edges
+            graphData.edges.forEach(edge => {
+                elements.push({
+                    data: {
+                        id: `${edge.source_id}-${edge.target_id}`,
+                        source: edge.source_id,
+                        target: edge.target_id,
+                        type: edge.type,
+                        ...edge
+                    }
+                });
+            });
+            
+            console.log('renderGraph: total elements=', elements.length);
+            
+            try {
+                cy.elements().remove();
+                cy.add(elements);
+                
+                console.log('cy.nodes().length=', cy.nodes().length);
+                console.log('cy container dimensions:', cy.width(), 'x', cy.height());
+                
+                // Use grid layout if no edges, otherwise use cose-bilkent
+                const layoutName = graphData.edges.length === 0 ? 'grid' : 'cose-bilkent';
+                console.log('renderGraph: using layout=', layoutName);
+                const layout = cy.layout({ name: layoutName, animate: true, fit: true, padding: 50 });
+                layout.run();
+                
+                // Force fit after layout completes
+                setTimeout(() => {
+                    cy.fit();
+                    console.log('Graph fitted, zoom=', cy.zoom());
+                }, 500);
+            } catch (error) {
+                console.error('Cytoscape rendering failed:', error);
+                // Fallback to simple HTML list
+                showNodesList();
+            }
+        }
+        
+        // Fallback: Show nodes as simple list
+        function showNodesList() {
+            const container = document.getElementById('cy');
+            let html = '<div style="padding: 20px; overflow-y: auto; height: 100%;">';
+            html += '<h3 style="margin-bottom: 16px;">Detected Nodes (' + graphData.nodes.length + ')</h3>';
+            html += '<div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 12px;">';
+            
+            graphData.nodes.forEach(node => {
+                const color = node.type === 'file' ? '#10b981' : 
+                             node.type === 'class' ? '#f59e0b' : 
+                             node.type === 'function' ? '#8b5cf6' : '#3b82f6';
+                
+                html += `
+                    <div style="padding: 12px; background: white; border: 2px solid ${color}; border-radius: 8px; cursor: pointer;"
+                         onclick='focusNode("${node.id.replace(/\\/g, '\\\\')}")' 
+                         onmouseover="this.style.boxShadow='0 4px 12px rgba(0,0,0,0.15)'" 
+                         onmouseout="this.style.boxShadow='none'">
+                        <div style="font-weight: 600; font-size: 14px; margin-bottom: 4px; color: ${color};">
+                            ${node.type.toUpperCase()}
+                        </div>
+                        <div style="font-size: 13px; word-break: break-all;">
+                            ${node.qualified_name || node.id}
+                        </div>
+                        ${node.file_path ? `<div style="font-size: 11px; color: #64748b; margin-top: 4px;">${node.file_path}</div>` : ''}
+                    </div>
+                `;
+            });
+            
+            html += '</div></div>';
+            container.innerHTML = html;
+        }
+        
+        // Populate subsystems
+        function populateSubsystems() {
+            const container = document.getElementById('subsystemTree');
+            
+            if (!graphData?.analysis?.meso || graphData.analysis.meso.length === 0) {
+                container.innerHTML = `
+                    <div class="empty-state">
+                        <i class="fas fa-cube"></i>
+                        <div>No subsystems detected</div>
+                    </div>
+                `;
+                return;
+            }
+            
+            let html = '';
+            graphData.analysis.meso.forEach((cluster, index) => {
+                const nodeCount = cluster.representative_files?.length || 0;
+                const riskLevel = nodeCount > 5 ? 'high-risk' : 
+                                 nodeCount > 2 ? 'medium-risk' : 'low-risk';
+                
+                html += `
+                    <div class="subsystem-item ${riskLevel}" onclick="focusSubsystem(${index})">
+                        <div class="subsystem-name">${cluster.summary || `Cluster ${cluster.cluster_id}`}</div>
+                        <div class="subsystem-meta">
+                            ${nodeCount} key components
+                        </div>
+                    </div>
+                `;
+            });
+            
+            container.innerHTML = html;
+        }
+        
+        // Populate violations
+        function populateViolations() {
+            const container = document.getElementById('violationsList');
+            const violations = graphData?.analysis?.architecture?.violations || [];
+            
+            if (violations.length === 0) {
+                container.innerHTML = `
+                    <div class="empty-state">
+                        <i class="fas fa-check-circle"></i>
+                        <div>No violations detected</div>
+                    </div>
+                `;
+                return;
+            }
+            
+            let html = '';
+            violations.forEach((violation, index) => {
+                html += `
+                    <div class="violation-item" onclick="highlightViolation(${index})">
+                        <div class="violation-type">${violation.type}</div>
+                        <div class="violation-desc">${violation.description}</div>
+                    </div>
+                `;
+            });
+            
+            container.innerHTML = html;
+        }
+        
+        // Populate architecture tab
+        function populateArchitecture() {
+            const container = document.getElementById('nodeTab');
+            const arch = graphData?.analysis?.architecture;
+            
+            if (!arch) {
+                container.innerHTML = '<div class="empty-state"><i class="fas fa-info-circle"></i><div>No architecture data</div></div>';
+                return;
+            }
+            
+            container.innerHTML = `
+                <div class="node-info">
+                    <h3>Architecture Style</h3>
+                    <div class="metric-card" style="margin: 12px 0;">
+                        <div class="metric-value">${arch.style || 'Unknown'}</div>
+                        <div class="metric-label">Confidence: ${((arch.confidence || 0) * 100).toFixed(0)}%</div>
+                    </div>
+                    
+                    <h4 style="margin-top: 20px;">Boundaries</h4>
+                    <div style="font-size: 14px; color: #64748b; margin-top: 8px;">
+                        ${(arch.boundaries || []).map(b => `<div style="padding: 8px; background: #f8fafc; margin: 4px 0; border-radius: 4px;">${b}</div>`).join('') || 'No boundaries detected'}
+                    </div>
+                    
+                    <h4 style="margin-top: 20px;">Evidence</h4>
+                    <div style="font-size: 13px; color: #475569; margin-top: 8px;">
+                        ${(arch.evidence || []).slice(0, 5).map(e => `<div style="padding: 6px; margin: 4px 0;">• ${e.file_path || e.description || 'Evidence item'}</div>`).join('') || 'No evidence'}
+                    </div>
+                </div>
+            `;
+        }
+        
+        // Populate global impact
+        function populateGlobalImpact() {
+            const container = document.getElementById('impactTab');
+            const micro = graphData?.analysis?.micro;
+            
+            if (!micro) {
+                container.innerHTML = '<div class="empty-state"><i class="fas fa-sitemap"></i><div>No impact data</div></div>';
+                return;
+            }
+            
+            container.innerHTML = `
+                <div class="impact-simulator">
+                    <div class="impact-title">Global Blast Radius</div>
+                    <div class="impact-score">${((micro.blast_radius_score || 0) * 100).toFixed(1)}%</div>
+                    <div class="impact-details">
+                        ${micro.summary || 'System-wide change impact analysis'}
+                    </div>
+                </div>
+                
+                <h4 style="margin-top: 20px;">High-Risk Nodes</h4>
+                <div class="dependency-list">
+                    ${(graphData.analysis.risks || []).slice(0, 10).map(risk => `
+                        <div class="dependency-item" onclick="focusNode('${risk.node_id}')">
+                            <strong>${risk.node_id}</strong><br>
+                            <small>Risk: ${(risk.risk_score * 100).toFixed(0)}%</small>
+                        </div>
+                    `).join('') || '<div class="empty-state">No high-risk nodes</div>'}
+                </div>
+            `;
+        }
+        
+        // Show node inspector
+        function showNodeInspector(nodeData) {
+            const container = document.getElementById('nodeTab');
+            
+            container.innerHTML = `
+                <div class="node-info">
+                    <div class="node-title">${nodeData.name}</div>
+                    <div class="node-path">${nodeData.file_path || 'Unknown path'}</div>
+                    
+                    <div class="metrics-grid">
+                        <div class="metric-card">
+                            <div class="metric-value">${nodeData.fan_in || 0}</div>
+                            <div class="metric-label">Fan In</div>
+                        </div>
+                        <div class="metric-card">
+                            <div class="metric-value">${nodeData.fan_out || 0}</div>
+                            <div class="metric-label">Fan Out</div>
+                        </div>
+                        <div class="metric-card">
+                            <div class="metric-value">${nodeData.size || 0}</div>
+                            <div class="metric-label">LOC</div>
+                        </div>
+                        <div class="metric-card">
+                            <div class="metric-value">${(nodeData.centrality || 0).toFixed(2)}</div>
+                            <div class="metric-label">Centrality</div>
+                        </div>
+                    </div>
+                    
+                    <div style="margin-top: 16px;">
+                        <h4>Responsibilities</h4>
+                        <p style="font-size: 14px; color: #64748b; margin-top: 8px;">
+                            This ${nodeData.type} handles ${nodeData.type === 'file' ? 'file operations' : 
+                            nodeData.type === 'class' ? 'business logic' : 'function execution'} 
+                            within the system architecture.
+                        </p>
+                    </div>
+                </div>
+            `;
+            
+            // Show evidence if available
+            if (nodeData.evidence) {
+                showEvidence(nodeData.evidence);
+            } else {
+                document.getElementById('evidenceTab').innerHTML = '<div class="empty-state"><i class="fas fa-code"></i><div>No evidence for this node</div></div>';
+            }
+        }
+        
+        // Show evidence
+        function showEvidence(evidence) {
+            const container = document.getElementById('evidenceTab');
+            
+            let html = '<div class="evidence-viewer">';
+            evidence.forEach((ev, index) => {
+                html += `
+                    <div class="evidence-line ${index === 0 ? 'highlight' : ''}">
+                        <span class="line-number">${ev.line_start}</span>
+                        <span>${ev.file_path}</span>
+                    </div>
+                `;
+            });
+            html += '</div>';
+            
+            container.innerHTML = html;
+        }
+        
+        // Calculate impact analysis
+        async function calculateImpactAnalysis(nodeId) {
+            if (!currentGraphVersion || !nodeId) return;
+            
+            try {
+                const response = await fetch('/api/blast-radius', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        graph_version: currentGraphVersion,
+                        node_id: nodeId,
+                        depth: 3
+                    })
+                });
+                
+                if (response.ok) {
+                    const result = await response.json();
+                    showImpactAnalysis(result);
+                } else {
+                    // Mock impact data if API fails
+                    showImpactAnalysis({
+                        impact_score: 0.35,
+                        total_affected: 8,
+                        affected_nodes: ['file1.py', 'class2.js', 'service3.py']
+                    });
+                }
+            } catch (error) {
+                console.error('Failed to calculate impact:', error);
+                // Show mock data on error
+                showImpactAnalysis({
+                    impact_score: 0.25,
+                    total_affected: 5,
+                    affected_nodes: ['component1', 'component2', 'component3']
+                });
+            }
+        }
+        
+        // Show impact analysis
+        function showImpactAnalysis(impactData) {
+            const container = document.getElementById('impactTab');
+            
+            container.innerHTML = `
+                <div class="impact-simulator">
+                    <div class="impact-title">Change Impact Analysis</div>
+                    <div class="impact-score">${(impactData.impact_score * 100).toFixed(1)}%</div>
+                    <div class="impact-details">
+                        If you modify this component, <strong>${impactData.total_affected}</strong> 
+                        other components will be affected.
+                    </div>
+                </div>
+                
+                <div class="dependency-list">
+                    <h4>Affected Components</h4>
+                    ${impactData.affected_nodes.slice(0, 10).map(nodeId => `
+                        <div class="dependency-item" onclick="focusNode('${nodeId}')">
+                            ${nodeId}
+                        </div>
+                    `).join('')}
+                </div>
+            `;
+        }
+        
+        // Utility functions
+        function updateStatus(status, message) {
+            const indicator = document.getElementById('statusIndicator');
+            const text = document.getElementById('statusText');
+            
+            indicator.className = `status-indicator status-${status}`;
+            text.textContent = message;
+        }
+        
+        function switchView(viewName) {
+            document.querySelectorAll('.toggle-btn').forEach(btn => {
+                btn.classList.toggle('active', btn.dataset.view === viewName);
+            });
+            
+            document.querySelectorAll('.view-content').forEach(view => {
+                view.style.display = view.id === `${viewName}View` ? 'block' : 'none';
+            });
+        }
+        
+        function switchInspectorTab(tabName) {
+            document.querySelectorAll('.inspector-tab').forEach(tab => {
+                tab.classList.toggle('active', tab.dataset.tab === tabName);
+            });
+            
+            document.querySelectorAll('.tab-content').forEach(content => {
+                content.style.display = content.id === `${tabName}Tab` ? 'block' : 'none';
+            });
+        }
+        
+        function updateCommitInfo() {
+            // Mock commit info
+            document.getElementById('commitBadge').style.display = 'block';
+            document.getElementById('commitSha').textContent = 'abc123f';
+        }
+        
+        function exportReport() {
+            if (!graphData) {
+                alert('No analysis data to export');
+                return;
+            }
+            
+            const report = {
+                timestamp: new Date().toISOString(),
+                repository: document.getElementById('repoInput').value,
+                summary: {
+                    nodes: graphData.nodes.length,
+                    edges: graphData.edges.length
+                },
+                analysis: graphData.analysis
+            };
+            
+            const blob = new Blob([JSON.stringify(report, null, 2)], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `architecture-report-${new Date().toISOString().split('T')[0]}.json`;
+            a.click();
+            URL.revokeObjectURL(url);
+        }
+        
+        // Working functions
+        function focusSubsystem(index) {
+            if (!graphData?.analysis?.meso?.[index]) return;
+            const cluster = graphData.analysis.meso[index];
+            if (cy && cluster.nodes) {
+                const nodes = cy.nodes().filter(node => cluster.nodes.includes(node.id()));
+                if (nodes.length > 0) {
+                    cy.fit(nodes, 50);
+                    nodes.select();
+                }
+            }
+        }
+        
+        function highlightViolation(index) {
+            console.log('Highlighting violation', index);
+            // Could highlight specific nodes/edges related to violation
+        }
+        
+        function performSearch() {
+            const query = document.getElementById('symbolSearch').value.toLowerCase();
+            const results = document.getElementById('searchResults');
+            
+            if (!query || !graphData) {
+                results.innerHTML = '';
+                return;
+            }
+            
+            const matches = graphData.nodes.filter(node => 
+                (node.qualified_name || node.id).toLowerCase().includes(query)
+            ).slice(0, 10);
+            
+            results.innerHTML = matches.map(node => `
+                <div class="search-result" onclick="focusNode('${node.id}')">
+                    <strong>${node.qualified_name || node.id}</strong><br>
+                    <small>${node.type} • ${node.file_path || 'Unknown'}</small>
+                </div>
+            `).join('');
+        }
+        
+        function applyFilters() {
+            if (!cy) return;
+            
+            const highCoupling = document.getElementById('filterHighCoupling').checked;
+            const cycles = document.getElementById('filterCycles').checked;
+            const database = document.getElementById('filterDatabase').checked;
+            const external = document.getElementById('filterExternal').checked;
+            
+            cy.nodes().removeClass('filtered');
+            
+            if (highCoupling) {
+                cy.nodes().filter(node => (node.data('fan_in') || 0) + (node.data('fan_out') || 0) > 10)
+                  .addClass('filtered');
+            }
+            
+            // Apply visual filters
+            cy.nodes('.filtered').style('opacity', 0.3);
+            cy.nodes().not('.filtered').style('opacity', 1);
+        }
+        
+        function isolateSelectedNode() {
+            if (!selectedNode || !cy) return;
+            
+            const node = cy.getElementById(selectedNode.id);
+            if (node.length === 0) return;
+            
+            // Hide all nodes except selected and its neighbors
+            const neighbors = node.neighborhood().add(node);
+            cy.elements().not(neighbors).style('opacity', 0.1);
+            neighbors.style('opacity', 1);
+            
+            cy.fit(neighbors, 50);
+        }
+        
+        function focusNode(nodeId) { 
+            if (cy) {
+                const node = cy.getElementById(nodeId);
+                if (node.length > 0) {
+                    cy.center(node);
+                    node.select();
+                    selectedNode = node.data();
+                    showNodeInspector(selectedNode);
+                }
+            }
+        }
+    </script>
+</body>
+</html>

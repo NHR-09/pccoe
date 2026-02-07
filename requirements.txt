@@ -1,0 +1,13 @@
+flask==2.3.3
+flask-cors==4.0.0
+groq==0.4.1
+tree-sitter==0.20.4
+tree-sitter-python==0.20.4
+tree-sitter-javascript==0.20.3
+tree-sitter-java==0.20.2
+networkx==3.2.1
+jsonschema==4.19.2
+python-dotenv==1.0.0
+pathlib2==2.3.7
+concurrent-futures==3.1.1
+requests==2.31.0

@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Code Analysis Report</title>
+    <link rel="stylesheet" href="report.css">
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>Code Analysis Report</h1>
+            <div id="timestamp"></div>
+        </header>
+
+        <nav class="tabs">
+            <button class="tab active" onclick="showTab('macro', event)">Macro</button>
+            <button class="tab" onclick="showTab('architecture', event)">Architecture</button>
+            <button class="tab" onclick="showTab('violations', event)">Violations</button>
+            <button class="tab" onclick="showTab('risks', event)">Risks</button>
+            <button class="tab" onclick="showTab('micro', event)">Impact</button>
+        </nav>
+
+        <div id="macro" class="tab-content active">
+            <h2>Macro Analysis</h2>
+            <div id="macro-content"></div>
+        </div>
+
+        <div id="architecture" class="tab-content">
+            <h2>Architectural Hypotheses</h2>
+            <div id="architecture-content"></div>
+        </div>
+
+        <div id="violations" class="tab-content">
+            <h2>Architectural Violations</h2>
+            <div id="violations-content"></div>
+        </div>
+
+        <div id="risks" class="tab-content">
+            <h2>High-Risk Nodes</h2>
+            <div id="risks-content"></div>
+        </div>
+
+        <div id="micro" class="tab-content">
+            <h2>Change Impact Analysis</h2>
+            <div id="micro-content"></div>
+        </div>
+    </div>
+
+    <script src="report.js"></script>
+</body>
+</html>

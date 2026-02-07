@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Button Test</title>
+</head>
+<body>
+    <button id="testBtn">Test Button</button>
+    <div id="output">Click the button</div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', function() {
+            console.log('DOM loaded');
+            
+            const btn = document.getElementById('testBtn');
+            const output = document.getElementById('output');
+            
+            if (btn) {
+                console.log('Button found');
+                btn.addEventListener('click', function() {
+                    console.log('Button clicked!');
+                    output.textContent = 'Button works!';
+                    alert('Button is working!');
+                });
+            } else {
+                console.log('Button not found');
+            }
+        });
+    </script>
+</body>
+</html>

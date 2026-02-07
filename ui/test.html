@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Code Architecture Analyzer - Test</title>
+    <style>
+        body { font-family: Arial, sans-serif; padding: 20px; }
+        .nav-btn { 
+            background: #3b82f6; 
+            color: white; 
+            padding: 10px 20px; 
+            border: none; 
+            border-radius: 5px; 
+            cursor: pointer; 
+            margin: 10px;
+        }
+        .nav-btn:hover { background: #2563eb; }
+        .nav-btn:disabled { background: #9ca3af; cursor: not-allowed; }
+        #status { margin: 20px 0; padding: 10px; background: #f3f4f6; border-radius: 5px; }
+        #repoInput { width: 400px; padding: 8px; margin: 10px; }
+    </style>
+</head>
+<body>
+    <h1>Code Architecture Analyzer - Test</h1>
+    
+    <div>
+        <input type="text" id="repoInput" placeholder="Enter GitHub repository URL..." 
+               value="https://github.com/octocat/Hello-World.git">
+        <button id="analyzeBtn" class="nav-btn">Analyze</button>
+        <button id="exportBtn" class="nav-btn">Export</button>
+        <button id="testBtn" class="nav-btn">Test Button</button>
+    </div>
+    
+    <div id="status">Ready</div>
+    <div id="output">No output yet</div>
+
+    <script>
+        console.log('Script loading...');
+        
+        // Test if basic JavaScript works
+        function testFunction() {
+            console.log('Test function called');
+            document.getElementById('output').innerHTML = 'Test function works!';
+            alert('Basic JavaScript is working!');
+        }
+        
+        // Test API call
+        async function testAPI() {
+            console.log('Testing API...');
+            document.getElementById('status').innerHTML = 'Testing API connection...';
+            
+            try {
+                const response = await fetch('http://localhost:5000/api/test');
+                if (response.ok) {
+                    const result = await response.json();
+                    document.getElementById('status').innerHTML = 'API Connected: ' + result.status;
+                    console.log('API test successful:', result);
+                } else {
+                    throw new Error('API not responding');
+                }
+            } catch (error) {
+                document.getElementById('status').innerHTML = 'API Error: ' + error.message;
+                console.error('API test failed:', error);
+            }
+        }
+        
+        // Start analysis
+        async function startAnalysis() {
+            console.log('Starting analysis...');
+            const repoUrl = document.getElementById('repoInput').value.trim();
+            
+            if (!repoUrl) {
+                alert('Please enter a repository URL');
+                return;
+            }
+            
+            const btn = document.getElementById('analyzeBtn');
+            btn.disabled = true;
+            btn.textContent = 'Analyzing...';
+            
+            document.getElementById('status').innerHTML = 'Starting analysis for: ' + repoUrl;
+            
+            try {
+                const response = await fetch('http://localhost:5000/api/analyze', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ repo_url: repoUrl })
+                });
+                
+                if (response.ok) {
+                    const result = await response.json();
+                    document.getElementById('status').innerHTML = 'Analysis started! Job ID: ' + result.job_id;
+                    console.log('Analysis started:', result);
+                } else {
+                    const error = await response.text();
+                    throw new Error('HTTP ' + response.status + ': ' + error);
+                }
+            } catch (error) {
+                document.getElementById('status').innerHTML = 'Analysis failed: ' + error.message;
+                console.error('Analysis failed:', error);
+                alert('Analysis failed: ' + error.message);
+            } finally {
+                btn.disabled = false;
+                btn.textContent = 'Analyze';
+            }
+        }
+        
+        // Export function
+        function exportReport() {
+            console.log('Export function called');
+            alert('Export function works!');
+        }
+        
+        // Setup event listeners when DOM is ready
+        document.addEventListener('DOMContentLoaded', function() {
+            console.log('DOM loaded, setting up event listeners...');
+            
+            // Test button
+            const testBtn = document.getElementById('testBtn');
+            if (testBtn) {
+                testBtn.addEventListener('click', testFunction);
+                console.log('Test button listener added');
+            }
+            
+            // Analyze button
+            const analyzeBtn = document.getElementById('analyzeBtn');
+            if (analyzeBtn) {
+                analyzeBtn.addEventListener('click', startAnalysis);
+                console.log('Analyze button listener added');
+            }
+            
+            // Export button
+            const exportBtn = document.getElementById('exportBtn');
+            if (exportBtn) {
+                exportBtn.addEventListener('click', exportReport);
+                console.log('Export button listener added');
+            }
+            
+            console.log('All event listeners setup complete');
+            
+            // Test API connection on load
+            testAPI();
+        });
+        
+        console.log('Script loaded successfully');
+    </script>
+</body>
+</html>
